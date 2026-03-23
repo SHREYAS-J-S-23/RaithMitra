@@ -1,0 +1,37 @@
+# OS
+.DS_Store
+.claude
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Node
+node_modules/
+**/node_modules/
+dist/
+.env
+npm-debug.log
+yarn-error.log
+
+# Models and Datasets (User request: dont push models)
+*.pkl
+*.h5
+*.keras
+*.pt
+*.pth
+*.zip
+*.csv
+/ml_models/**/archive/
+/ml_models/**/New Plant Diseases Dataset(Augmented)/
+
+# Jupyter Checkpoints
+.ipynb_checkpoints/
+
+# Presentations and specific large files
+*.key
+*.pptx
+*.pdf
