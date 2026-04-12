@@ -1,238 +1,314 @@
-import React, { useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { TrendingUp, TrendingDown, Package, DollarSign, CreditCard, Droplets, Activity, Lightbulb, Sun, Cloud, Calendar } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
+import React, { useEffect, useMemo } from 'react';
+import { CalendarDays, MapPin, Sun, Leaf, Clock3, BarChart3, TrendingUp, AlertCircle, CheckCircle } from 'lucide-react';
+import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { useAuthStore } from '../store/authStore';
 import { useCropStore } from '../store/cropStore';
 import { useFinanceStore } from '../store/financeStore';
-import { useLoanStore } from '../store/loanStore';
-import { formatCurrency, formatDate, getTranslation } from '../utils/helpers';
-
-const COLORS = ['#1B5E20', '#43A047', '#FBC02D', '#FF7043', '#8D6E63'];
-
-const StatCard = ({ title, value, icon: Icon, color, subtitle, trend, delay = 0 }) => {
-  const colorMap = {
-    green: { bg: 'bg-[#E8F5E9]', text: 'text-[#1B5E20]', icon: 'text-[#2E7D32]' },
-    red: { bg: 'bg-red-50', text: 'text-red-700', icon: 'text-red-500' },
-    blue: { bg: 'bg-blue-50', text: 'text-blue-700', icon: 'text-blue-500' },
-    purple: { bg: 'bg-purple-50', text: 'text-purple-700', icon: 'text-purple-500' },
-    yellow: { bg: 'bg-amber-50', text: 'text-amber-800', icon: 'text-amber-600' },
-  };
-  const c = colorMap[color] || colorMap.green;
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 30, scale: 0.95 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ delay, duration: 0.5, type: "spring", stiffness: 200 }}
-      className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 hover:shadow-md transition-shadow relative overflow-hidden group"
-    >
-      <div className="absolute right-0 top-0 w-24 h-24 bg-gradient-to-bl from-gray-50 to-transparent rounded-bl-3xl -z-0 opacity-50 group-hover:scale-110 transition-transform duration-500"></div>
-
-      <div className="flex items-start justify-between relative z-10">
-        <div className="flex-1">
-          <p className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">{title}</p>
-          <p className={`text-3xl font-black tracking-tight ${c.text}`}>{value}</p>
-          {subtitle && <p className="text-[10px] font-bold text-gray-400 mt-2 uppercase tracking-wide">{subtitle}</p>}
-          {trend && (
-            <div className="mt-3 inline-flex items-center gap-1 bg-gray-50 border border-gray-100 px-2 py-0.5 rounded-md">
-              {trend.startsWith('+') ? <TrendingUp className="w-3 h-3 text-green-600" /> : <TrendingDown className="w-3 h-3 text-red-500" />}
-              <span className="text-[10px] font-bold text-gray-600">{trend}</span>
-            </div>
-          )}
-        </div>
-        <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${c.bg} shadow-sm group-hover:rotate-6 transition-transform duration-300`}>
-          <Icon className={`w-6 h-6 ${c.icon}`} />
-        </div>
-      </div>
-    </motion.div>
-  );
-};
+import useNotificationStore from '../store/notificationStore';
+import useCropStats from '../hooks/useCropStats';
+import useCropSync from '../hooks/useCropSync';
+import AnimatedNumber from '../components/AnimatedNumber';
+import LocationDisplay from '../components/LocationDisplay';
 
 const Dashboard = () => {
-  const { language, user } = useAuthStore();
-  const { crops, fetchCrops } = useCropStore();
+  const { user } = useAuthStore();
+  const { crops, fetchCrops, syncInProgress } = useCropStore();
   const { transactions, fetchTransactions, getMonthlySummary } = useFinanceStore();
-  const { loans, fetchLoans, getTotalOutstanding, getNextEMI } = useLoanStore();
+  const { currentLocation, weatherData } = useNotificationStore();
+
+  // Use real-time crop stats hook
+  const cropStats = useCropStats();
+
+  // Subscribe to crop changes for real-time sync
+  useCropSync();
 
   useEffect(() => {
     fetchCrops();
     fetchTransactions();
-    fetchLoans();
-  }, []);
+  }, [fetchCrops, fetchTransactions]);
 
-  const totalIncome = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
-  const totalExpenses = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-  const profit = totalIncome - totalExpenses;
-  const activeCrops = crops.filter(c => c.status === 'active').length;
-  const totalOutstanding = getTotalOutstanding();
-  const nextEMI = getNextEMI();
+  const activeCrop = useMemo(() => {
+    const active = crops.find((c) => c.status === 'active');
+    return active?.cropName || crops[0]?.cropName || 'Rice';
+  }, [crops]);
 
-  const monthlyData = getMonthlySummary().map(m => ({
-    month: m.month.split('-')[1] + '/' + m.month.split('-')[0].slice(2),
-    income: m.income,
-    expense: m.expense,
-    profit: m.income - m.expense
-  }));
+  const income = transactions.filter((t) => t.type === 'income').reduce((sum, t) => sum + t.amount, 0);
+  const expense = transactions.filter((t) => t.type === 'expense').reduce((sum, t) => sum + t.amount, 0);
+  const projectedProfit = cropStats.profit || Math.max(income - expense, 0);
 
-  const categories = {};
-  transactions.filter(t => t.type === 'expense').forEach(t => {
-    categories[t.category] = (categories[t.category] || 0) + t.amount;
+  const monthly = getMonthlySummary();
+  const chartData = monthly.length
+    ? monthly.map((m) => ({
+        month: m.month.split('-')[1],
+        value: Math.max(m.income - m.expense, 0),
+      }))
+    : [
+        { month: 'Oct', value: 1600 },
+        { month: 'Nov', value: 1800 },
+        { month: 'Dec', value: 1700 },
+        { month: 'Jan', value: 2100 },
+        { month: 'Feb', value: 2200 },
+        { month: 'Mar', value: 2050 },
+      ];
+
+  // Calculate harvest date
+  const harvestDate = useMemo(() => {
+    if (cropStats.primaryCrop?.expectedHarvest) {
+      const date = new Date(cropStats.primaryCrop.expectedHarvest);
+      const daysLeft = Math.ceil((date - new Date()) / (1000 * 60 * 60 * 24));
+      return { 
+        date: date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+        daysLeft: Math.max(daysLeft, 0)
+      };
+    }
+    return { date: '15 May', daysLeft: 42 };
+  }, [cropStats.primaryCrop]);
+
+  const location = currentLocation || (user?.district ? `${user.district}, Karnataka` : 'Detecting location...');
+  const today = new Date();
+  const dateText = today.toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
   });
-  const pieData = Object.entries(categories).map(([name, value]) => ({ name, value })).slice(0, 5);
 
-  const quickActions = [
-    { path: '/disease', icon: '🔬', label: language === 'kn' ? 'ರೋಗ ಪರೀಕ್ಷೆ' : 'Check Disease', color: 'from-orange-400 to-deep-orange-600', bgImg: 'https://images.unsplash.com/photo-1628352081506-83c43123ed6d?q=80&w=800&auto=format&fit=crop' },
-    { path: '/recommendations', icon: '🌾', label: language === 'kn' ? 'ಬೆಳೆ ಸಲಹೆ' : 'Crop Advice', color: 'from-green-500 to-teal-700', bgImg: 'https://images.unsplash.com/photo-1625246333195-09299649a371?q=80&w=800&auto=format&fit=crop' },
-    { path: '/irrigation', icon: '💧', label: language === 'kn' ? 'ನೀರಾವರಿ' : 'Irrigation', color: 'from-blue-400 to-indigo-600', bgImg: 'https://plus.unsplash.com/premium_photo-1661962692059-55d5a4319814?q=80&w=800&auto=format&fit=crop' },
-    { path: '/prices', icon: '📈', label: language === 'kn' ? 'ಮಾರುಕಟ್ಟೆ' : 'Prices', color: 'from-amber-400 to-yellow-600', bgImg: 'https://images.unsplash.com/photo-1605000797499-95a0535bc2c1?q=80&w=800&auto=format&fit=crop' },
+  const weatherDays = [
+    { day: 'TODAY', icon: weatherData?.weather?.[0]?.main || '☀', temp: weatherData ? `${Math.round(weatherData.main?.temp || 28)}°C` : '28°C', active: true },
+    { day: 'MON', icon: '☀', temp: weatherData ? `${Math.round((weatherData.main?.temp || 28) - 1)}°C` : '27°C' },
+    { day: 'TUE', icon: '☀', temp: weatherData ? `${Math.round((weatherData.main?.temp || 28) + 1)}°C` : '29°C' },
+    { day: 'WED', icon: '☀', temp: weatherData ? `${Math.round((weatherData.main?.temp || 28) - 2)}°C` : '26°C' },
+    { day: 'THU', icon: '☀', temp: weatherData ? `${Math.round((weatherData.main?.temp || 28) - 3)}°C` : '25°C' },
+    { day: 'FRI', icon: '☀', temp: weatherData ? `${Math.round((weatherData.main?.temp || 28) - 1)}°C` : '28°C' },
   ];
 
-  const now = new Date();
-  const dateStr = now.toLocaleDateString(language === 'kn' ? 'kn-IN' : 'en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
-
   return (
-    <div className="space-y-8 pb-20">
-      
-      {/* ── HERO SECTION ── */}
-      <motion.div 
-        initial={{ opacity: 0, y: 20 }} 
-        animate={{ opacity: 1, y: 0 }} 
-        transition={{ duration: 0.6 }}
-        className="relative rounded-3xl overflow-hidden shadow-2xl h-[320px] group border-4 border-white"
-      >
-        <div className="absolute inset-0 bg-black/40 z-10 group-hover:bg-black/30 transition-colors duration-500"></div>
-        <img 
-          src="https://images.unsplash.com/photo-1500382017468-9049fed747ef?q=80&w=2600&auto=format&fit=crop" 
-          alt="Farm Sunrise" 
-          className="absolute inset-0 w-full h-full object-cover transform group-hover:scale-105 transition-transform duration-[20s]"
-        />
-        
-        <div className="absolute bottom-0 left-0 right-0 p-8 sm:p-10 z-20 bg-gradient-to-t from-black/80 via-black/40 to-transparent">
-          <div className="flex flex-col sm:flex-row justify-between items-end gap-4">
+    <div className="space-y-6 pb-mobile">
+      <div className="rounded-3xl border border-[#cfd6dc] bg-white px-8 py-7 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
+        <div className="flex items-start justify-between gap-5">
+          <div>
+            <h1 className="text-[42px] leading-tight font-extrabold tracking-tight text-[#171d2a]">
+              Good evening, {user?.name || 'Farmer'}
+            </h1>
+            <p className="mt-2 flex items-center gap-2 text-sm font-medium text-[#8a92a4]">
+              <CalendarDays className="h-4 w-4" />
+              {dateText}
+            </p>
+          </div>
+
+          <div className="hidden md:flex items-center gap-3 rounded-2xl border border-[#edf0f3] bg-[#fafcfe] px-4 py-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#e6f8eb] text-[#15a34a]">
+              <MapPin className="h-5 w-5" />
+            </div>
             <div>
-              <div className="inline-flex items-center gap-2 bg-white/20 backdrop-blur-md px-3 py-1 rounded-full text-xs font-bold text-white mb-3 shadow-lg border border-white/10">
-                <Sun className="w-3 h-3 text-yellow-300" />
-                <span>Good Morning</span>
-              </div>
-              <h1 className="text-4xl sm:text-5xl font-black text-white leading-tight drop-shadow-md">
-                {language === 'kn' ? 'ಸ್ವಾಗತ,' : 'Welcome,'} <br/>
-                <span className="text-amber-400">{user?.name || 'Farmer'}</span>
-              </h1>
-              <p className="text-gray-200 mt-2 font-medium flex items-center gap-2 text-sm sm:text-base">
-                 <Calendar className="w-4 h-4" /> {dateStr}
-              </p>
-            </div>
-            
-            <div className="hidden sm:block text-right">
-              <div className="flex items-center gap-2 text-white/90">
-                 <Cloud className="w-5 h-5" />
-                 <span className="text-3xl font-bold">28°C</span>
-              </div>
-              <p className="text-xs text-gray-300 font-medium mt-1">Clear Sky • {user?.district}</p>
+              <p className="text-[11px] font-bold tracking-wide text-[#8a92a4]">YOUR LOCATION</p>
+              <p className="text-sm font-semibold text-[#20293a]">{location}</p>
             </div>
           </div>
         </div>
-      </motion.div>
-
-      {/* ── STATS GRID ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 px-1">
-        <StatCard title={language === 'kn' ? 'ಸಕ್ರಿಯ ಬೆಳೆಗಳು' : 'Active Crops'} value={activeCrops} icon={Package} color="green" subtitle={language === 'kn' ? 'ಆರೋಗ್ಯಕರ' : 'Healthy Growth'} delay={0.1} />
-        <StatCard title={language === 'kn' ? 'ತಿಂಗಳ ಆದಾಯ' : 'Total Revenue'} value={`₹${formatCurrency(totalIncome)}`} icon={TrendingUp} color="yellow" subtitle={language === 'kn' ? '+12% ಕಳೆದ ತಿಂಗಳು' : '+12% vs last month'} trend="+12.5%" delay={0.2} />
-        <StatCard title={language === 'kn' ? 'ತಿಂಗಳ ಖರ್ಚು' : 'Expenses'} value={`₹${formatCurrency(totalExpenses)}`} icon={DollarSign} color="red" subtitle={language === 'kn' ? 'ನಿಯಂತ್ರಣದಲ್ಲಿದೆ' : 'Under Control'} trend="-2.4%" delay={0.3} />
-        <StatCard title={language === 'kn' ? 'ಬಾಕಿ ಸಾಲ' : 'Loan Due'} value={`₹${formatCurrency(totalOutstanding)}`} icon={CreditCard} color="blue" subtitle={nextEMI ? `EMI: ₹${nextEMI.amount} (${nextEMI.days} days)` : 'No dues'} delay={0.4} />
       </div>
 
-      {/* ── QUICK ACTIONS ── */}
-      <div>
-        <div className="flex items-center justify-between mb-4 px-1">
-            <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2">
-                <Lightbulb className="w-5 h-5 text-amber-500" />
-                {language === 'kn' ? 'ತ್ವರಿತ ಕಾರ್ಯಗಳು' : 'Quick Actions'}
-            </h2>
+      <div className="md:hidden">
+        <LocationDisplay />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className={`rounded-3xl border border-[#edf0f3] bg-white p-6 transition-all duration-300 ${syncInProgress ? 'opacity-75' : ''}`}>
+          <p className="mb-3 flex items-center gap-2 text-xs font-bold tracking-wide text-[#8a92a4]">
+            <Sun className="h-4 w-4 text-[#f2b028]" /> TODAY'S WEATHER
+          </p>
+          <h3 className="text-5xl font-extrabold tracking-tight text-[#192133]">
+            {weatherData ? `${Math.round(weatherData.main?.temp || 28)}°C` : '28°C'}
+          </h3>
+          <p className="mt-2 text-sm font-medium text-[#6f7788]">
+            {weatherData ? (weatherData.weather?.[0]?.main || 'Clear') : 'Partly Cloudy'} · {currentLocation || (user?.district || 'Detecting...')}
+          </p>
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            {quickActions.map((action, i) => (
-            <Link to={action.path} key={i}>
-                <motion.div 
-                    whileHover={{ y: -5, scale: 1.02 }}
-                    className="relative h-32 rounded-2xl overflow-hidden shadow-lg group cursor-pointer border border-gray-200"
-                >
-                    <div className="absolute inset-0 bg-black/40 z-10 group-hover:bg-black/30 transition-all"></div>
-                    <img src={action.bgImg} alt={action.label} className="absolute inset-0 w-full h-full object-cover transform group-hover:scale-110 transition-transform duration-700" />
-                    
-                    <div className="absolute inset-0 z-20 flex flex-col items-center justify-center text-white p-3 text-center">
-                        <span className="text-3xl mb-2 drop-shadow-md">{action.icon}</span>
-                        <span className="font-bold text-sm tracking-wide drop-shadow-md">{action.label}</span>
-                    </div>
-                </motion.div>
-            </Link>
-            ))}
+
+        <div className={`rounded-3xl border border-[#d7f0dd] bg-white p-6 transition-all duration-300 ${syncInProgress ? 'opacity-75' : ''}`}>
+          <p className="mb-3 flex items-center gap-2 text-xs font-bold tracking-wide text-[#8a92a4]">
+            <Leaf className="h-4 w-4 text-[#2cb464]" /> ACTIVE CROPS
+          </p>
+          <h3 className="text-5xl font-extrabold tracking-tight text-[#192133]">
+            <AnimatedNumber value={cropStats.activeCropCount} showAnimation={true} />
+          </h3>
+          <p className="mt-2 text-sm font-semibold text-[#2cb464]">
+            {cropStats.totalCrops} total crops planted
+          </p>
+        </div>
+
+        <div className={`rounded-3xl border border-[#edf0f3] bg-white p-6 transition-all duration-300 ${syncInProgress ? 'opacity-75' : ''}`}>
+          <p className="mb-3 flex items-center gap-2 text-xs font-bold tracking-wide text-[#8a92a4]">
+            <Clock3 className="h-4 w-4 text-[#4f7cff]" /> DAYS TO HARVEST
+          </p>
+          <h3 className="text-5xl font-extrabold tracking-tight text-[#192133]">
+            <AnimatedNumber value={cropStats.daysToHarvest || 42} showAnimation={true} />
+            <span className="text-2xl">d</span>
+          </h3>
+          <p className="mt-2 text-sm font-medium text-[#6f7788]">Est. harvest: {harvestDate.date}</p>
+        </div>
+
+        <div className={`rounded-3xl border border-[#edf0f3] bg-white p-6 transition-all duration-300 ${syncInProgress ? 'opacity-75' : ''}`}>
+          <p className="mb-3 flex items-center gap-2 text-xs font-bold tracking-wide text-[#8a92a4]">
+            <BarChart3 className="h-4 w-4 text-[#a16de6]" /> PROJECTED PROFIT
+          </p>
+          <h3 className="text-4xl font-extrabold tracking-tight text-[#192133]">
+            ₹<AnimatedNumber value={projectedProfit} format={(v) => Math.round(v).toLocaleString('en-IN')} showAnimation={true} />
+          </h3>
+          <p className="mt-2 text-sm font-medium text-[#6f7788]">
+            {cropStats.healthyCount} healthy crops
+          </p>
         </div>
       </div>
 
-      {/* ── CHARTS SECTION ── */}
-      <div className="grid lg:grid-cols-3 gap-6">
-        {/* Income vs Expense Graph */}
-        <div className="lg:col-span-2 bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
-          <div className="flex justify-between items-center mb-6">
-            <h3 className="font-bold text-gray-800">{language === 'kn' ? 'ಆರ್ಥಿಕ ಅವಲೋಕನ' : 'Financial Overview'}</h3>
-            <select className="text-xs bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 text-gray-600 outline-none">
-                <option>Last 6 Months</option>
-                <option>This Year</option>
-            </select>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <div className="lg:col-span-2 rounded-3xl border border-[#edf0f3] bg-white p-6">
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="text-[30px] font-extrabold tracking-tight text-[#171d2a]">Yield Forecast</h3>
+            <span className="rounded-full bg-[#f3f5f8] px-3 py-1 text-xs font-bold text-[#8b92a4]">6MO</span>
           </div>
-          <div className="h-[250px]">
+          <div className="h-[260px]">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={monthlyData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="colorIncome" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#1B5E20" stopOpacity={0.1}/>
-                    <stop offset="95%" stopColor="#1B5E20" stopOpacity={0}/>
-                  </linearGradient>
-                  <linearGradient id="colorExpense" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#ef4444" stopOpacity={0.1}/>
-                    <stop offset="95%" stopColor="#ef4444" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{fontSize: 12, fill: '#94a3b8'}} dy={10} />
-                <YAxis axisLine={false} tickLine={false} tick={{fontSize: 12, fill: '#94a3b8'}} />
-                <Tooltip contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
-                <Area type="monotone" dataKey="income" stroke="#1B5E20" strokeWidth={3} fillOpacity={1} fill="url(#colorIncome)" />
-                <Area type="monotone" dataKey="expense" stroke="#ef4444" strokeWidth={3} fillOpacity={1} fill="url(#colorExpense)" />
-              </AreaChart>
+              <LineChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <CartesianGrid vertical={false} stroke="#edf1f4" strokeDasharray="3 3" />
+                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#a0a8b8', fontSize: 12 }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#a0a8b8', fontSize: 12 }} />
+                <Tooltip
+                  contentStyle={{ borderRadius: 12, border: '1px solid #edf0f3', boxShadow: '0 10px 25px rgba(2,6,23,0.08)' }}
+                  labelStyle={{ fontWeight: 700, color: '#1e293b' }}
+                />
+                <Line type="monotone" dataKey="value" stroke="#2cb464" strokeWidth={4} dot={false} />
+              </LineChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        {/* Expense Breakdown */}
-        <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
-           <h3 className="font-bold text-gray-800 mb-6">{language === 'kn' ? 'ವೆಚ್ಚದ ವಿಂಗಡಣೆ' : 'Expense Breakdown'}</h3>
-           <div className="h-[200px] flex items-center justify-center">
-             {pieData.length > 0 ? (
-                <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                        <Pie
-                            data={pieData}
-                            innerRadius={60}
-                            outerRadius={80}
-                            paddingAngle={5}
-                            dataKey="value"
-                        >
-                            {pieData.map((entry, index) => (
-                                <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                            ))}
-                        </Pie>
-                        <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ fontSize: '11px' }}/>
-                        <Tooltip />
-                    </PieChart>
-                </ResponsiveContainer>
-             ) : (
-                <div className="text-gray-400 text-sm text-center">No expenses recorded yet</div>
-             )}
-           </div>
+        <div className="rounded-3xl border border-[#edf0f3] bg-white p-6">
+          <h3 className="mb-5 text-[30px] font-extrabold tracking-tight text-[#171d2a]">Weather Forecast</h3>
+          <div className="grid grid-cols-3 gap-3">
+            {weatherDays.map((w) => (
+              <div
+                key={w.day}
+                className={`rounded-2xl px-3 py-3 text-center ${w.active ? 'bg-[#21b05b] text-white' : 'bg-[#f6f8fa] text-[#1d2434]'}`}
+              >
+                <p className={`text-xs font-bold tracking-wide ${w.active ? 'text-white/80' : 'text-[#8b92a4]'}`}>{w.day}</p>
+                <p className="my-1 text-lg">{w.icon}</p>
+                <p className="text-lg font-extrabold">{w.temp}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-6 h-3 rounded-full bg-[#edf7ef]">
+            <div className="h-3 w-[72%] rounded-full bg-[#b8e7c9]" />
+          </div>
+        </div>
+      </div>
+
+      {/* Crop Health & Status Section */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <div className="rounded-3xl border border-[#edf0f3] bg-white p-6">
+          <h3 className="mb-4 text-[24px] font-extrabold tracking-tight text-[#171d2a]">Crop Health Status</h3>
+          <div className="space-y-4">
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-sm font-semibold text-[#20293a]">Healthy</span>
+                <span className="text-lg font-bold text-[#15a34a]">
+                  <AnimatedNumber value={cropStats.healthyCount} showAnimation={true} />
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-[#ecf7f0]">
+                <div 
+                  className="h-2 rounded-full bg-[#15a34a] transition-all duration-500"
+                  style={{ width: cropStats.healthStats.total > 0 ? `${(cropStats.healthyCount / cropStats.healthStats.total) * 100}%` : '0%' }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-sm font-semibold text-[#20293a]">Fair</span>
+                <span className="text-lg font-bold text-[#f59e0b]">
+                  <AnimatedNumber value={cropStats.fairCount} showAnimation={true} />
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-[#fef3e2]">
+                <div 
+                  className="h-2 rounded-full bg-[#f59e0b] transition-all duration-500"
+                  style={{ width: cropStats.healthStats.total > 0 ? `${(cropStats.fairCount / cropStats.healthStats.total) * 100}%` : '0%' }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-sm font-semibold text-[#20293a]">Poor</span>
+                <span className="text-lg font-bold text-[#ef4444]">
+                  <AnimatedNumber value={cropStats.poorCount} showAnimation={true} />
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-[#fee2e2]">
+                <div 
+                  className="h-2 rounded-full bg-[#ef4444] transition-all duration-500"
+                  style={{ width: cropStats.healthStats.total > 0 ? `${(cropStats.poorCount / cropStats.healthStats.total) * 100}%` : '0%' }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-3xl border border-[#edf0f3] bg-white p-6">
+          <h3 className="mb-4 text-[24px] font-extrabold tracking-tight text-[#171d2a]">Harvest Timeline</h3>
+          <div className="space-y-4">
+            <div className="rounded-2xl border-2 border-[#d7f0dd] bg-[#f0fdf5] p-4">
+              <p className="text-xs font-bold tracking-wide text-[#15a34a]">READY FOR HARVEST</p>
+              <p className="mt-2 text-3xl font-extrabold text-[#171d2a]">
+                <AnimatedNumber value={cropStats.readyForHarvestCount} showAnimation={true} />
+              </p>
+              <p className="mt-1 text-sm text-[#6f7788]">Ready within 7 days</p>
+            </div>
+
+            <div className="rounded-2xl border-2 border-[#fef3c7] bg-[#fffbeb] p-4">
+              <p className="text-xs font-bold tracking-wide text-[#f59e0b]">UPCOMING HARVEST</p>
+              <p className="mt-2 text-3xl font-extrabold text-[#171d2a]">
+                <AnimatedNumber value={cropStats.upcomingHarvestCount} showAnimation={true} />
+              </p>
+              <p className="mt-1 text-sm text-[#6f7788]">Harvesting after 7 days</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-3xl border border-[#edf0f3] bg-white p-6">
+          <h3 className="mb-4 text-[24px] font-extrabold tracking-tight text-[#171d2a]">Farm Overview</h3>
+          <div className="space-y-4">
+            <div className="rounded-2xl bg-[#f8fafc] p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-[#6f7788]">Total Area</span>
+                <span className="text-2xl font-bold text-[#171d2a]">
+                  <AnimatedNumber value={cropStats.totalArea} format={(v) => v.toFixed(2)} showAnimation={true} />
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-[#8a92a4]">acres</p>
+            </div>
+
+            <div className="rounded-2xl bg-[#f8fafc] p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-[#6f7788]">Expected Yield</span>
+                <span className="text-2xl font-bold text-[#171d2a]">
+                  <AnimatedNumber value={cropStats.totalExpectedYield} format={(v) => Math.round(v)} showAnimation={true} />
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-[#8a92a4]">kg</p>
+            </div>
+
+            <div className="rounded-2xl bg-[#f8fafc] p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-[#6f7788]">Total Income</span>
+                <span className="text-2xl font-bold text-[#15a34a]">
+                  ₹<AnimatedNumber value={cropStats.totalIncome} format={(v) => Math.round(v).toLocaleString('en-IN')} showAnimation={true} />
+                </span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

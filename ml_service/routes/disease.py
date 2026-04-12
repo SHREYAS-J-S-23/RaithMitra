@@ -1,4 +1,10 @@
-import tensorflow as tf
+try:
+    import tensorflow as tf
+    TF_AVAILABLE = True
+except ImportError:
+    TF_AVAILABLE = False
+    tf = None
+
 import numpy as np
 from PIL import Image
 import io
@@ -77,6 +83,9 @@ def _remove_unsupported_keras_keys(obj):
 
 def load_disease_model_compat(model_path):
     """Load Keras model with compatibility fallback for older/newer serialized configs."""
+    if not TF_AVAILABLE:
+        raise ImportError("TensorFlow is not available. Cannot load disease model.")
+    
     # First attempt: normal load
     try:
         return tf.keras.models.load_model(model_path, compile=False)
@@ -121,20 +130,24 @@ DISEASE_MODEL_PATH = first_existing_path(DISEASE_MODEL_PATHS)
 CLASS_LABELS_PATH = first_existing_path(CLASS_LABELS_PATHS)
 
 # Load model at startup
-try:
-    if DISEASE_MODEL_PATH and os.path.exists(DISEASE_MODEL_PATH):
-        model = load_disease_model_compat(DISEASE_MODEL_PATH)
-        print(f"✅ Plant disease model loaded successfully from {DISEASE_MODEL_PATH}")
-    else:
-        model = None
-        print(f"❌ Disease model file not found. Checked: {DISEASE_MODEL_PATHS}")
-except Exception as e:
+if not TF_AVAILABLE:
     model = None
-    error_text = str(e)
-    if len(error_text) > 500:
-        error_text = error_text[:500] + "..."
-    print(f"❌ Failed to load disease model: {error_text}")
-    print("ℹ️ Hint: This .keras file appears to be from a different Keras/TensorFlow version.")
+    print(f"⚠️ TensorFlow not available. Disease detection will be disabled.")
+else:
+    try:
+        if DISEASE_MODEL_PATH and os.path.exists(DISEASE_MODEL_PATH):
+            model = load_disease_model_compat(DISEASE_MODEL_PATH)
+            print(f"✅ Plant disease model loaded successfully from {DISEASE_MODEL_PATH}")
+        else:
+            model = None
+            print(f"❌ Disease model file not found. Checked: {DISEASE_MODEL_PATHS}")
+    except Exception as e:
+        model = None
+        error_text = str(e)
+        if len(error_text) > 500:
+            error_text = error_text[:500] + "..."
+        print(f"❌ Failed to load disease model: {error_text}")
+        print("ℹ️ Hint: This .keras file appears to be from a different Keras/TensorFlow version.")
 
 # Load class labels
 try:
@@ -194,6 +207,9 @@ DISEASE_INFO = {
 
 @router.post("/predict/disease")
 async def predict_disease(file: UploadFile = File(...)):
+    
+    if not TF_AVAILABLE:
+        raise HTTPException(status_code=503, detail="Disease detection service is currently unavailable (TensorFlow not installed). Please try again later.")
 
     # Check model loaded
     if model is None:

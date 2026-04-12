@@ -120,6 +120,12 @@ export const useAuthStore = create(
           throw error;
         }
       },
+
+      updateUserLocation: (location) => {
+        set((state) => ({
+          user: state.user ? { ...state.user, location } : null,
+        }));
+      },
     }),
     {
       name: 'raytamitra-auth',

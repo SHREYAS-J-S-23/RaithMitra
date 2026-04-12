@@ -72,40 +72,40 @@ router.get('/', auth, async (req, res) => {
 // @access  Private
 router.post('/', auth, async (req, res) => {
   try {
-    console.log("Crop POST body:", req.body)
-    console.log("Farmer ID:", req.farmerId)
+    const { cropName, variety, sowDate, expectedHarvestDate, area, season, seedCost, fertilizerCost, laborCost, status } = req.body;
 
-    const { cropName, variety, sowDate, expectedHarvestDate, area, season, seedCost, fertilizerCost, laborCost } = req.body
-
-    if (!cropName || !sowDate || !area || !season) {
+    if (!cropName || !area || !season) {
       return res.status(400).json({
         success: false,
-        message: `Missing required fields: ${!cropName ? "cropName " : ""}${!sowDate ? "sowDate " : ""}${!area ? "area " : ""}${!season ? "season" : ""}`
-      })
+        message: `Missing required fields: ${!cropName ? 'cropName ' : ''}${!area ? 'area ' : ''}${!season ? 'season' : ''}`
+      });
     }
 
-    const crop = new Crop({
-      farmerId:            req.farmerId,
-      cropName,
-      variety:             variety || "",
-      sowDate:             new Date(sowDate),
-      expectedHarvestDate: expectedHarvestDate ? new Date(expectedHarvestDate) : null,
-      area:                Number(area),
-      season,
-      seedCost:            Number(seedCost) || 0,
-      fertilizerCost:      Number(fertilizerCost) || 0,
-      laborCost:           Number(laborCost) || 0,
-      status:              "growing"
-    })
+    const sow = toDateOrNull(sowDate) || new Date();
+    const expectedHarvest = toDateOrNull(expectedHarvestDate) || new Date(sow.getTime() + 120 * 24 * 60 * 60 * 1000);
 
-    await crop.save()
-    return res.status(201).json({ success: true, data: crop, message: "Crop added successfully" })
+    const crop = new Crop({
+      farmerId: req.farmerId,
+      cropName,
+      variety: String(variety || 'General').trim(),
+      sowDate: sow,
+      expectedHarvest,
+      area: toNumber(area, 0),
+      season: normalizeSeason(season),
+      seedCost: toNumber(seedCost, 0),
+      fertilizerCost: toNumber(fertilizerCost, 0),
+      laborCost: toNumber(laborCost, 0),
+      status: normalizeStatus(status)
+    });
+
+    await crop.save();
+    return res.status(201).json({ success: true, data: serializeCropForClient(crop), message: 'Crop added successfully' });
 
   } catch (err) {
-    console.error("Crop save error:", err.message)
-    return res.status(500).json({ success: false, message: err.message })
+    console.error('Crop save error:', err.message);
+    return res.status(500).json({ success: false, message: err.message });
   }
-})
+});
 
 // @route   PUT /api/crops/:id
 // @desc    Update crop

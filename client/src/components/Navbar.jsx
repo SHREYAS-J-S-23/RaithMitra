@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Home, Sprout, Activity, DollarSign, CreditCard, TrendingUp, Droplets, Lightbulb, LogOut, User, Menu, X, Leaf } from 'lucide-react';
+import { Home, Sprout, Activity, TrendingUp, Droplets, Lightbulb, LogOut, User, Menu, X, Leaf, Store } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { getTranslation, languages } from '../utils/language';
 import { motion, AnimatePresence } from 'framer-motion';
+import NotificationCenter from './NotificationCenter';
 
 const Navbar = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -13,36 +14,40 @@ const Navbar = () => {
 
   const navItems = [
     { path: '/', icon: Home, label: getTranslation(language, 'dashboard'), labelKn: 'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್' },
+    { path: '/marketplace', icon: Store, label: 'Marketplace', labelKn: 'ಮಾರುಕಟ್ಟೆ' },
     { path: '/crops', icon: Sprout, label: 'Crops', labelKn: 'ಬೆಳೆ' },
     { path: '/disease', icon: Activity, label: 'Disease', labelKn: 'ರೋಗ' },
-    { path: '/finance', icon: DollarSign, label: 'Finance', labelKn: 'ಹಣ' },
-    { path: '/loans', icon: CreditCard, label: 'Loans', labelKn: 'ಸಾಲ' },
-    { path: '/prices', icon: TrendingUp, label: 'Prices', labelKn: 'ಬೆಲೆ' },
+    { path: '/recommendations?tab=crop', icon: Lightbulb, label: 'Crop Advice', labelKn: 'ಬೆಳೆ ಸಲಹೆ' },
+    { path: '/recommendations?tab=yield', icon: TrendingUp, label: 'Yield Predict', labelKn: 'ಇಳುವರಿ ಊಹೆ' },
     { path: '/irrigation', icon: Droplets, label: 'Irrigation', labelKn: 'ನೀರಾವರಿ' },
-    { path: '/recommendations', icon: Lightbulb, label: 'AI Tips', labelKn: 'AI ಸಲಹೆ' },
   ];
 
   const handleLogout = () => { logout(); navigate('/login'); };
-  const isActive = (path) => location.pathname === path;
+  const isActive = (path) => {
+    const [itemPath, itemQuery] = path.split('?');
+    if (location.pathname !== itemPath) return false;
+    if (!itemQuery) return true;
+    return location.search.replace(/^\?/, '') === itemQuery;
+  };
   const getLabel = (item) => language === 'kn' ? item.labelKn : item.label;
 
   return (
     <>
       {/* ── Desktop Navbar ── */}
-      <nav className="bg-[#1B5E20] border-b border-[#2E7D32] shadow-lg sticky top-0 z-50">
+      <nav className="sticky top-0 z-50 bg-transparent pt-4">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
+          <div className="flex items-center justify-between h-16 rounded-2xl border border-[#e7ebef] bg-white px-4 shadow-[0_2px_10px_rgba(2,6,23,0.04)]">
             
             {/* Logo Section */}
             <Link to="/" className="flex items-center gap-2 group">
-              <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
-                <Leaf className="w-6 h-6 text-[#1B5E20]" />
+              <div className="w-10 h-10 bg-[#ebf9f0] rounded-full flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
+                <Leaf className="w-6 h-6 text-[#1fa44b]" />
               </div>
               <div>
-                <h1 className="text-xl font-extrabold text-[#FFF0D1] tracking-tight leading-none">
+                <h1 className="text-xl font-extrabold text-[#20293a] tracking-tight leading-none">
                   ರೈತಮಿತ್ರ
                 </h1>
-                <p className="text-[10px] font-medium text-[#A5D6A7] uppercase tracking-wider leading-none">
+                <p className="text-[10px] font-medium text-[#35ab5f] uppercase tracking-wider leading-none">
                   RayTamitra
                 </p>
               </div>
@@ -56,16 +61,16 @@ const Navbar = () => {
                   to={item.path}
                   className={`relative px-3 py-2 rounded-lg text-sm font-medium transition-all duration-200 flex items-center gap-2
                     ${isActive(item.path) 
-                      ? 'bg-[#E8F5E9] text-[#1B5E20] shadow-sm' 
-                      : 'text-[#E8F5E9] hover:bg-[#2E7D32] hover:text-white'
+                      ? 'bg-[#f4faf6] text-[#188f3d] shadow-sm' 
+                      : 'text-[#5d6679] hover:bg-[#f4f7fa] hover:text-[#20293a]'
                     }`}
                 >
-                  <item.icon className={`w-4 h-4 ${isActive(item.path) ? 'text-[#2E7D32]' : ''}`} />
+                  <item.icon className={`w-4 h-4 ${isActive(item.path) ? 'text-[#188f3d]' : ''}`} />
                   {getLabel(item)}
                   {isActive(item.path) && (
                     <motion.div
                       layoutId="navbar-indicator"
-                      className="absolute bottom-0 left-0 right-0 h-1 bg-[#FBC02D] rounded-full mx-2 mb-1"
+                      className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#27b04b] rounded-full mx-2"
                     />
                   )}
                 </Link>
@@ -75,15 +80,15 @@ const Navbar = () => {
             {/* Right Section: Language & User */}
             <div className="flex items-center gap-3">
               {/* Language Toggle */}
-              <div className="hidden sm:flex bg-[#2E7D32] p-1 rounded-full border border-[#43A047]">
+              <div className="hidden sm:flex bg-[#f5f7fb] p-1 rounded-full border border-[#e7ebef]">
                 {languages.map(l => (
                   <button 
                     key={l.code} 
                     onClick={() => setLanguage(l.code)}
                     className={`px-3 py-1 text-xs font-bold rounded-full transition-all ${
                       language === l.code 
-                        ? 'bg-white text-[#1B5E20] shadow-sm' 
-                        : 'text-white hover:text-[#E8F5E9]'
+                        ? 'bg-white text-[#1b8f40] shadow-sm' 
+                        : 'text-[#667085] hover:text-[#20293a]'
                     }`}
                   >
                     {l.code === 'kn' ? 'ಕ' : 'En'}
@@ -92,20 +97,22 @@ const Navbar = () => {
               </div>
 
               {/* User Profile */}
-              <div className="hidden md:flex items-center gap-3 pl-3 border-l border-[#43A047]">
+              <div className="hidden md:flex items-center gap-3 pl-3 border-l border-[#e7ebef]">
                 <div className="flex flex-col items-end">
-                  <span className="text-sm font-bold text-white max-w-[100px] truncate">{user?.name || 'Farmer'}</span>
-                  <span className="text-[10px] text-[#A5D6A7]">{user?.district || 'Karnataka'}</span>
+                  <span className="text-sm font-bold text-[#1d2535] max-w-[100px] truncate">{user?.name || 'Farmer'}</span>
                 </div>
-                <div className="bg-[#43A047] p-2 rounded-full">
+                <div className="bg-[#29af4f] p-2 rounded-full">
                   <User className="w-5 h-5 text-white" />
                 </div>
               </div>
 
+              {/* Notification Center */}
+              <NotificationCenter />
+
               {/* Logout Button */}
               <button 
                 onClick={handleLogout} 
-                className="hidden md:flex p-2 text-[#E8F5E9] hover:text-[#EF5350] transition-colors"
+                className="hidden md:flex p-2 text-[#8c95a6] hover:text-[#ef4444] transition-colors"
                 title="Logout"
               >
                 <LogOut className="w-5 h-5" />
@@ -114,7 +121,7 @@ const Navbar = () => {
               {/* Mobile Menu Toggle */}
               <button 
                 onClick={() => setMobileOpen(!mobileOpen)} 
-                className="lg:hidden p-2 text-white hover:bg-[#2E7D32] rounded-lg"
+                className="lg:hidden p-2 text-[#4b5565] hover:bg-[#f4f7fa] rounded-lg"
               >
                 {mobileOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
               </button>
@@ -130,7 +137,7 @@ const Navbar = () => {
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
-            className="lg:hidden bg-[#1B5E20] border-b border-[#2E7D32] overflow-hidden sticky top-16 z-40 shadow-xl"
+            className="lg:hidden bg-white border-b border-[#e7ebef] overflow-hidden sticky top-20 z-40 shadow-sm"
           >
             <div className="px-4 py-4 space-y-2">
               {navItems.map((item) => (
@@ -140,29 +147,29 @@ const Navbar = () => {
                   onClick={() => setMobileOpen(false)}
                   className={`flex items-center gap-3 px-4 py-3 rounded-xl text-base font-medium transition-colors ${
                     isActive(item.path)
-                      ? 'bg-[#E8F5E9] text-[#1B5E20]'
-                      : 'text-white hover:bg-[#2E7D32]'
+                      ? 'bg-[#edf8f1] text-[#1b8f40]'
+                      : 'text-[#4b5565] hover:bg-[#f4f7fa]'
                   }`}
                 >
                   <item.icon className="w-5 h-5" />
                   {getLabel(item)}
                 </Link>
               ))}
-              <div className="border-t border-[#2E7D32] pt-4 mt-4 flex justify-between items-center">
+              <div className="border-t border-[#e7ebef] pt-4 mt-4 flex justify-between items-center">
                 <div className="flex gap-2">
                   {languages.map(l => (
                     <button 
                       key={l.code} 
                       onClick={() => setLanguage(l.code)}
                       className={`px-4 py-2 text-sm font-bold rounded-lg ${
-                        language === l.code ? 'bg-white text-[#1B5E20]' : 'bg-[#2E7D32] text-white'
+                        language === l.code ? 'bg-[#edf8f1] text-[#1b8f40]' : 'bg-[#f4f7fa] text-[#4b5565]'
                       }`}
                     >
                       {l.code === 'kn' ? 'ಕನ್ನಡ' : 'English'}
                     </button>
                   ))}
                 </div>
-                <button onClick={handleLogout} className="text-[#EF9A9A] font-medium flex items-center gap-2 px-4 py-2 hover:bg-[#2E7D32] rounded-lg">
+                <button onClick={handleLogout} className="text-[#ef4444] font-medium flex items-center gap-2 px-4 py-2 hover:bg-[#f4f7fa] rounded-lg">
                   <LogOut className="w-4 h-4" /> Logout
                 </button>
               </div>

@@ -16,6 +16,8 @@ const loanRoutes = require('./routes/loans');
 const marketRoutes = require('./routes/market');
 const aiRoutes = require('./routes/ai');
 const timmannaRoutes = require('./routes/timmanna');
+const notificationsRoutes = require('./routes/notifications');
+const vendorRequestsRoutes = require('./routes/vendorRequests');
 
 // Create Express app
 const app = express();
@@ -98,12 +100,20 @@ const connectDB = async () => {
 // Cloudinary configuration
 const initializeCloudinary = () => {
   try {
-    cloudinary.config({
-      cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-      api_key: process.env.CLOUDINARY_API_KEY,
-      api_secret: process.env.CLOUDINARY_API_SECRET
-    });
-    console.log('Cloudinary configured successfully');
+    // Only initialize if all credentials are provided and valid
+    if (process.env.CLOUDINARY_CLOUD_NAME && 
+        process.env.CLOUDINARY_CLOUD_NAME !== 'Root' &&
+        process.env.CLOUDINARY_API_KEY &&
+        process.env.CLOUDINARY_API_SECRET) {
+      cloudinary.config({
+        cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+        api_key: process.env.CLOUDINARY_API_KEY,
+        api_secret: process.env.CLOUDINARY_API_SECRET
+      });
+      console.log('Cloudinary configured successfully');
+    } else {
+      console.log('Cloudinary credentials not provided - skipping initialization');
+    }
   } catch (error) {
     console.error('Cloudinary configuration error:', error);
   }
@@ -118,7 +128,9 @@ app.use('/api/loans', loanRoutes);
 app.use('/api/market', marketRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/timmanna', timmannaRoutes);
+app.use('/api/notifications', notificationsRoutes);
 app.use('/api/disease-logs', require('./routes/diseaseLogs'));
+app.use('/api/vendor-requests', vendorRequestsRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
